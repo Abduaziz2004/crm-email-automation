@@ -11,8 +11,8 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "demo": "node scripts/demo.js",
-    "test": "node --test --test-reporter=spec tests/",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=src/** --test-coverage-lines=90 tests/"
+    "test": "node --test --test-reporter=spec \"tests/*.test.js\"",
+    "test:coverage": "node --test --experimental-test-coverage \"--test-coverage-include=src/**\" --test-coverage-lines=90 \"tests/*.test.js\""
   },
   "license": "MIT",
   "dependencies": {
