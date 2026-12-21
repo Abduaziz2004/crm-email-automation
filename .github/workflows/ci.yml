@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Testlar + qamrov (≥90%)
+        run: npm run test:coverage
+      - name: Demo skript
+        run: DB_FILE=/tmp/demo.db npm run demo
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t automation .
+      - name: Production rejimi maxfiy kalitlarsiz ishga tushmasligi kerak
+        run: |
+          ! docker run --rm automation
+      - name: Smoke test
+        run: |
+          docker run -d --name svc -p 5050:5050 \
+            -e APP_SECRET=$(openssl rand -hex 32) -e WEBHOOK_SECRET=ci -e ADMIN_TOKEN=ci-admin automation
+          for i in $(seq 1 20); do curl -fs localhost:5050/health && break; sleep 1; done
+          BODY='{"id":"ci-1","event":"lead.created","contact":{"id":"1","name":"CI Test","email":"ci@example.uz"}}'
+          SIG="sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac ci -hex | awk '{print $NF}')"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:5050/events -H "X-Signature: $SIG" -d "$BODY")" = 202
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:5050/events -d "$BODY")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:5050/api/stats)" = 401
+          curl -fs -u admin:ci-admin localhost:5050/api/stats
+      - if: always()
+        run: docker logs svc

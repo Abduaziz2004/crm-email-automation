@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marketing Automation — Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✉️</text></svg>">
+<style>
+  :root { --bg:#f5f6fa; --card:#fff; --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --brand:#4f46e5; --brand-soft:#eef2ff;
+          --ok:#16a34a; --ok-soft:#dcfce7; --warn:#d97706; --warn-soft:#fef3c7; --bad:#dc2626; --bad-soft:#fee2e2; }
+  * { box-sizing:border-box }
+  body { margin:0; font:14px/1.5 "Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink) }
+  header { background:#111827; color:#fff; padding:16px 32px; display:flex; align-items:center; gap:14px }
+  header h1 { font-size:18px; margin:0 } header .sub { color:#9ca3af; font-size:13px }
+  .live { margin-left:auto; font-size:12px; color:#9ca3af; display:flex; align-items:center; gap:6px }
+  .live::before { content:""; width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 3px #22c55e33 }
+  main { max-width:1360px; margin:0 auto; padding:24px 32px 48px; display:grid; gap:20px }
+  .kpis { display:grid; grid-template-columns:repeat(5,1fr); gap:14px }
+  .kpi, .card { background:var(--card); border:1px solid var(--line); border-radius:14px }
+  .kpi { padding:16px 18px } .kpi .l { color:var(--muted); font-size:12.5px } .kpi .v { font-size:26px; font-weight:700; margin-top:2px }
+  .kpi .h { font-size:12px; color:var(--muted) }
+  .card { padding:18px 20px } .card h2 { font-size:15px; margin:0 0 14px; display:flex; align-items:center; gap:8px }
+  .card h2 small { color:var(--muted); font-weight:400 }
+  .grid2 { display:grid; grid-template-columns:1.15fr .85fr; gap:20px; align-items:start }
+  .seq { padding:12px 0; border-top:1px solid var(--line) } .seq:first-of-type { border-top:0; padding-top:0 }
+  .seq-head { display:flex; gap:8px; align-items:baseline; margin-bottom:10px }
+  .seq-head b { font-size:14px } code { background:#f3f4f6; padding:1px 6px; border-radius:5px; font-size:12px; color:#374151 }
+  .steps { display:flex; gap:0; align-items:stretch; overflow-x:auto }
+  .step { flex:1; min-width:150px; position:relative; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:#fafafa; cursor:default }
+  .step + .step { margin-left:26px } .step + .step::before { content:"→"; position:absolute; left:-20px; top:50%; transform:translateY(-50%); color:#9ca3af }
+  .step.email { cursor:pointer } .step.email:hover, .step.active { border-color:var(--brand); background:var(--brand-soft) }
+  .step .day { font-size:11.5px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.03em }
+  .step .lbl { font-size:13px; margin-top:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+  iframe { width:100%; height:470px; border:1px solid var(--line); border-radius:10px; background:#f4f5f7 }
+  table { width:100%; border-collapse:collapse } th, td { text-align:left; padding:9px 8px; border-top:1px solid var(--line); vertical-align:top }
+  th { color:var(--muted); font-weight:500; font-size:12px; border-top:0 }
+  td .s { color:var(--muted); font-size:12px } .nowrap { white-space:nowrap }
+  .pill { display:inline-block; padding:1px 9px; border-radius:99px; font-size:12px; font-weight:600 }
+  .sent { background:var(--ok-soft); color:var(--ok) } .failed { background:var(--bad-soft); color:var(--bad) }
+  .pending { background:var(--brand-soft); color:var(--brand) } .cancelled { background:#f3f4f6; color:var(--muted) }
+  .processing { background:var(--warn-soft); color:var(--warn) }
+  form { display:grid; grid-template-columns:repeat(5,1fr) auto; gap:10px }
+  input, select { padding:9px 11px; border:1px solid var(--line); border-radius:8px; font:inherit; min-width:0 }
+  button { background:var(--brand); color:#fff; border:0; border-radius:8px; padding:9px 18px; font:inherit; font-weight:600; cursor:pointer }
+  #toast { margin-top:10px; font-size:13px; color:var(--muted); min-height:20px }
+  .empty { color:var(--muted); padding:16px 0; text-align:center }
+  @media (max-width: 1000px) { .kpis { grid-template-columns:repeat(2,1fr) } .grid2 { grid-template-columns:1fr } form { grid-template-columns:1fr 1fr } main { padding:16px } }
+</style>
+</head>
+<body>
+<header>
+  <h1>✉️ Marketing Automation</h1><span class="sub">email va SMS ketma-ketliklari</span>
+  <span class="live" id="updated">jonli</span>
+</header>
+<main>
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card">
+    <h2>🧪 Sinov hodisasi <small>— CRM webhook'ini taqlid qiladi, 0-kundagi xabarlar darhol ketadi</small></h2>
+    <form id="test">
+      <select name="event">
+        <option value="lead.created">lead.created — yangi lid</option>
+        <option value="deal.won">deal.won — bitim yutildi</option>
+        <option value="contact.inactive_60d">contact.inactive_60d</option>
+      </select>
+      <input name="name" placeholder="Ism familiya" required value="Malika Yusupova">
+      <input name="email" type="email" placeholder="Email" value="malika@example.uz">
+      <input name="phone" placeholder="Telefon" value="+998 93 555 44 33">
+      <input name="company" placeholder="Kompaniya" value="Artel">
+      <button>Yuborish</button>
+    </form>
+    <div id="toast"></div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>🪜 Ketma-ketliklar <small>— email qadamini bosing: xat ko'rinishi o'ngda</small></h2>
+      <div id="sequences"></div>
+    </div>
+    <div class="card">
+      <h2>👁 Xat ko'rinishi <small id="previewName"></small></h2>
+      <iframe id="preview" title="Email preview" sandbox="allow-same-origin"></iframe>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>📨 So'nggi xabarlar</h2>
+      <table><thead><tr><th>Vaqt</th><th>Kontakt</th><th>Xabar</th><th>Holat</th></tr></thead><tbody id="messages"></tbody></table>
+    </div>
+    <div class="card">
+      <h2>⏳ Navbat <small>— rejalashtirilgan</small></h2>
+      <table><thead><tr><th>Qachon</th><th>Kontakt</th><th>Qadam</th></tr></thead><tbody id="jobs"></tbody></table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const api = (p, o) => fetch(p, o).then((r) => r.json());
+const fmt = new Intl.DateTimeFormat('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const when = (t) => fmt.format(new Date(t)).replace(',', '');
+const STATUS = { sent: 'yuborildi', failed: 'xato', pending: 'kutmoqda', cancelled: 'bekor', processing: 'jarayonda' };
+let sequences = [];
+
+function rel(t) {
+  const d = t - Date.now(), abs = Math.abs(d), m = 60_000, h = 60 * m, day = 24 * h;
+  const v = abs < h ? `${Math.round(abs / m)} daq` : abs < day ? `${Math.round(abs / h)} soat` : `${Math.round(abs / day)} kun`;
+  return d > 0 ? `${v} dan so'ng` : `${v} oldin`;
+}
+
+async function load() {
+  const [stats, msgs, jobs] = await Promise.all([api('/api/stats'), api('/api/messages'), api('/api/jobs?status=pending')]);
+  const m = stats.messages;
+  const kpi = (l, v, h = '') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="h">${h}</div></div>`;
+  $('kpis').innerHTML =
+    kpi('Yuborilgan email', m.email_sent ?? 0, `${m.email_failed ?? 0} ta xato urinish`) +
+    kpi('Yuborilgan SMS', m.sms_sent ?? 0, `${m.sms_failed ?? 0} ta xato urinish`) +
+    kpi('Navbatda', stats.jobs.pending, 'rejalashtirilgan xabar') +
+    kpi("To'xtatilgan", stats.jobs.cancelled, 'mijoz bo\'ldi / obunadan chiqdi') +
+    kpi('Kontaktlar', stats.contacts.total, `${stats.contacts.unsubscribed} ta obunadan chiqqan`);
+
+  $('messages').innerHTML = msgs.length ? msgs.slice(0, 9).map((x) => `<tr>
+      <td class="nowrap s">${when(x.created_at)}</td>
+      <td>${esc(x.contact_name)}<div class="s">${esc(x.recipient)}</div></td>
+      <td>${x.channel === 'email' ? '✉️ ' + esc(x.subject) : '📱 ' + esc(x.body)}${x.error ? `<div class="s" style="color:var(--bad)">${esc(x.error)}</div>` : ''}</td>
+      <td><span class="pill ${x.status}">${STATUS[x.status]}</span></td></tr>`).join('')
+    : '<tr><td colspan="4" class="empty">Hali xabar yo\'q — yuqoridan sinov hodisasini yuboring</td></tr>';
+
+  const upcoming = jobs.sort((a, b) => a.run_at - b.run_at).slice(0, 9);
+  $('jobs').innerHTML = upcoming.length ? upcoming.map((j) => {
+    const seq = sequences.find((s) => s.name === j.sequence); const st = seq?.steps[j.step];
+    return `<tr><td class="nowrap">${rel(j.run_at)}<div class="s">${when(j.run_at)}</div></td>
+      <td>${esc(j.contact_name)}</td>
+      <td>${st?.channel === 'sms' ? '📱' : '✉️'} ${esc(seq?.title ?? j.sequence)} · ${j.step + 1}-qadam${j.attempts ? `<div class="s">${j.attempts}-urinish: ${esc(j.last_error)}</div>` : ''}</td></tr>`;
+  }).join('') : '<tr><td colspan="3" class="empty">Navbat bo\'sh</td></tr>';
+  $('updated').textContent = 'yangilandi ' + new Date().toLocaleTimeString('uz-UZ');
+}
+
+function preview(template, title, el) {
+  document.querySelectorAll('.step').forEach((s) => s.classList.remove('active'));
+  el?.classList.add('active');
+  $('preview').src = `/api/preview/${template}`;
+  $('previewName').textContent = `— ${title}`;
+}
+
+async function init() {
+  sequences = await api('/api/sequences');
+  $('sequences').innerHTML = sequences.map((s) => `<div class="seq">
+    <div class="seq-head"><b>${esc(s.title)}</b><code>${esc(s.trigger)}</code></div>
+    <div class="steps">${s.steps.map((st) => `<div class="step ${st.channel}" ${st.channel === 'email' ? `data-t="${st.template}" data-title="${esc(st.label)}"` : ''}>
+      <div class="day">${st.afterDays === 0 ? 'Darhol' : st.afterDays + '-kun'} · ${st.channel === 'email' ? '✉️ email' : '📱 SMS'}</div>
+      <div class="lbl" title="${esc(st.label)}">${esc(st.label)}</div></div>`).join('')}</div></div>`).join('');
+  document.querySelectorAll('.step.email').forEach((el) => el.addEventListener('click', () => preview(el.dataset.t, el.dataset.title, el)));
+  const first = document.querySelector('.step.email');
+  preview(first.dataset.t, first.dataset.title, first);
+  await load();
+  setInterval(load, 5000);
+}
+
+$('test').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const body = {
+    event: f.event,
+    contact: { id: 'demo-' + f.name.toLowerCase().replace(/\W+/g, '-'), name: f.name, email: f.email || undefined, phone: f.phone || undefined, company: f.company || undefined,
+               status: f.event === 'lead.created' ? 'lead' : 'customer' },
+    context: f.event === 'deal.won' ? { deal: { id: Date.now(), title: 'CRM joriy etish', amount: 48000000 } } : { period: new Date().toISOString().slice(0, 7) },
+  };
+  const r = await api('/api/test-event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  $('toast').textContent = r.error ? `❌ ${r.error}: ${(r.details ?? []).join('; ')}`
+    : r.duplicate ? 'Bu hodisa allaqachon qabul qilingan'
+    : `✅ Ishga tushdi: ${r.sequences.join(', ') || 'mos zanjir yo\'q (allaqachon ishlagan)'} · darhol yuborildi: ${r.tick.sent}`;
+  load();
+});
+
+init();
+</script>
+</body>
+</html>

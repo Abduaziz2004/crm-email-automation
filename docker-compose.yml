@@ -1,0 +1,13 @@
+# cp .env.example .env  (maxfiy kalitlarni to'ldiring)  →  docker compose up -d --build
+services:
+  automation:
+    build: .
+    ports:
+      - "5050:5050"
+    env_file: .env
+    volumes:
+      - automation-data:/data
+    restart: unless-stopped
+
+volumes:
+  automation-data:

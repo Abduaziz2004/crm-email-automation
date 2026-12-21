@@ -1,44 +1,50 @@
 // =============================================================
-// index.js — Servisni ishga tushirish
-//   * HTTP webhook: CRM hodisalarni POST /events ga yuboradi
-//   * node-cron: har daqiqada navbatni tekshiradi
+// index.js — Servisni ishga tushirish: HTTP server + fon worker
 // =============================================================
-import http from 'node:http';
-import cron from 'node-cron';
-import { Queue } from './queue.js';
+import { createChannels } from './channels.js';
+import { loadConfig } from './config.js';
+import { openDb } from './db.js';
 import { AutomationEngine } from './engine.js';
+import { Queue } from './queue.js';
+import { validateSequences } from './sequences.js';
+import { createServer } from './server.js';
 
-// Demo "CRM bazasi". Haqiqiy loyihada crm-backend-api'dan so'raladi.
-const contacts = new Map();
+const config = loadConfig();
+const problems = validateSequences();
+if (problems.length) {
+  console.error(`❌ Ketma-ketliklarda xato:\n  ${problems.join('\n  ')}`);
+  process.exit(1);
+}
 
-const engine = new AutomationEngine({
-  queue: new Queue('queue.json'),
-  getContact: async (id) => contacts.get(id),
+const db = openDb(config.dbFile);
+const queue = new Queue(db);
+const engine = new AutomationEngine({ db, queue, config, channels: createChannels(config) });
+const server = createServer({ engine, queue, db, config });
+
+// Worker: oldingi tick tugamaguncha yangisi boshlanmaydi (sekin SMTP'da ustma-ust tushmaslik uchun)
+let running = null;
+const timer = setInterval(() => {
+  if (running) return;
+  running = engine.tick()
+    .then((r) => { if (r.sent + r.failed + r.retried) console.log('⏱  tick', r); })
+    .catch((err) => console.error('tick xatosi:', err))
+    .finally(() => { running = null; });
+}, config.tickMs);
+
+server.listen(config.port, () => {
+  console.log(`⚙️  Avtomatlashtirish servisi: http://localhost:${config.port}`);
+  if (!config.smtp) console.log('   SMTP sozlanmagan — xatlar konsolga chiqadi (dev rejim)');
+  if (!config.webhookSecret) console.log('   ⚠️  WEBHOOK_SECRET yo\'q — /events imzosiz qabul qilinadi (faqat lokal)');
 });
 
-// Webhook: { "event": "lead.created", "contact": {...}, "context": {...} }
-const server = http.createServer((req, res) => {
-  if (req.method === 'POST' && req.url === '/events') {
-    let body = '';
-    req.on('data', (c) => (body += c));
-    req.on('end', () => {
-      try {
-        const { event, contact, context } = JSON.parse(body);
-        contacts.set(contact.id, { ...contacts.get(contact.id), ...contact });
-        const started = engine.trigger(event, contact, context);
-        res.writeHead(202, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ accepted: true, sequences: started }));
-      } catch {
-        res.writeHead(400).end('{"error":"JSON noto\'g\'ri"}');
-      }
-    });
-  } else if (req.url === '/stats') {
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(engine.stats));
-  } else {
-    res.writeHead(404).end();
-  }
-});
-
-cron.schedule('* * * * *', () => engine.tick());
-
-server.listen(5050, () => console.log('⚙️  Avtomatlashtirish servisi: http://localhost:5050'));
+// To'g'ri to'xtash: joriy tick tugaydi, keyin baza yopiladi (Docker SIGTERM)
+async function shutdown(signal) {
+  console.log(`${signal}: to'xtatilmoqda...`);
+  clearInterval(timer);
+  server.close();
+  await running;
+  db.close();
+  process.exit(0);
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

@@ -1,39 +1,47 @@
 // =============================================================
-// channels.js — Yuborish kanallari: Email (SMTP) va SMS
-// SMTP sozlanmagan bo'lsa, xatlar konsolga chiqariladi (dev rejim).
+// channels.js — Yuborish kanallari: Email (SMTP) va SMS (HTTP provayder)
+// Sozlanmagan bo'lsa — dev rejim: xabar konsolga chiqadi va jurnalga yoziladi.
 // =============================================================
 import nodemailer from 'nodemailer';
 
-const transporter = process.env.SMTP_HOST
-  ? nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT || 587),
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    })
-  : null;
+export function createChannels(config, log = console) {
+  const transporter = config.smtp
+    ? nodemailer.createTransport({
+        host: config.smtp.host,
+        port: config.smtp.port,
+        secure: config.smtp.port === 465,
+        auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
+        pool: true,            // bitta ulanish orqali ko'p xat
+      })
+    : null;
 
-export async function sendEmail({ to, subject, html }) {
-  if (!transporter) {
-    console.log(`📧 [DEV] -> ${to} | ${subject}`);
-    return { dev: true };
-  }
-  return transporter.sendMail({ from: process.env.MAIL_FROM || 'SmartCRM <no-reply@example.uz>', to, subject, html });
-}
+  return {
+    async email({ to, subject, html, text, headers }) {
+      if (!transporter) {
+        log.info(`📧 [DEV] → ${to} | ${subject}`);
+        return { dev: true };
+      }
+      const info = await transporter.sendMail({ from: config.mailFrom, to, subject, html, text, headers });
+      return { id: info.messageId };
+    },
 
-/**
- * SMS yuborish. O'zbekistonda Eskiz.uz yoki PlayMobile kabi provayderlar
- * ishlatiladi — shu funksiya ichida ularning API'si chaqiriladi.
- */
-export async function sendSms({ phone, text }) {
-  if (!process.env.SMS_API_URL) {
-    console.log(`📱 [DEV] -> ${phone} | ${text}`);
-    return { dev: true };
-  }
-  const res = await fetch(process.env.SMS_API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.SMS_API_TOKEN}` },
-    body: JSON.stringify({ mobile_phone: phone.replace('+', ''), message: text }),
-  });
-  if (!res.ok) throw new Error(`SMS xatosi: ${res.status}`);
-  return res.json();
+    /**
+     * O'zbekistonda Eskiz.uz, PlayMobile kabi provayderlar ishlatiladi —
+     * so'rov formati shu yerda moslashtiriladi.
+     */
+    async sms({ phone, text }) {
+      if (!config.sms) {
+        log.info(`📱 [DEV] → ${phone} | ${text}`);
+        return { dev: true };
+      }
+      const res = await fetch(config.sms.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.sms.token}` },
+        body: JSON.stringify({ mobile_phone: phone.replace('+', ''), message: text }),
+        signal: AbortSignal.timeout(10_000),     // provayder osilib qolsa navbat to'xtamasin
+      });
+      if (!res.ok) throw new Error(`SMS provayder xatosi: HTTP ${res.status}`);
+      return res.json().catch(() => ({}));
+    },
+  };
 }
