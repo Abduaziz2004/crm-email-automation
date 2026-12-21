@@ -1,0 +1,17 @@
+{
+  "name": "crm-email-automation",
+  "version": "1.0.0",
+  "description": "CRM uchun marketing avtomatlashtirish: email ketma-ketliklari (drip), shablonlar, trigger'lar va SMS",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test tests/"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "node-cron": "^3.0.3",
+    "nodemailer": "^6.9.16"
+  }
+}
