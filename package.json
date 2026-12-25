@@ -16,6 +16,6 @@
   },
   "license": "MIT",
   "dependencies": {
-    "nodemailer": "^6.9.16"
+    "nodemailer": "^11.2.0"
   }
 }
